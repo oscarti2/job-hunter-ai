@@ -68,6 +68,7 @@ def collect():
                     print(f"  ~ Ya existe: {job['title']}")
 
     print(f"\nTotal ofertas nuevas: {total_new}")
+    return total_new
 
 if __name__ == "__main__":
     collect()
