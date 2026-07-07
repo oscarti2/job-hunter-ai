@@ -1,12 +1,13 @@
 import requests
 import os
 from dotenv import load_dotenv
-from database import get_connection
+from database import get_top_jobs_for_notification, mark_as_notified
 
 load_dotenv()
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
 
 def send_message(text):
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
@@ -18,32 +19,9 @@ def send_message(text):
     response = requests.post(url, json=payload)
     return response.ok
 
-def get_top_jobs(min_score=60, limit=5):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute('''
-        SELECT title, company, url, score_claude, score_claude_justification
-        FROM jobs
-        WHERE score_claude >= ?
-        AND notified = 0
-        ORDER BY score_claude DESC
-        LIMIT ?
-    ''', (min_score, limit))
-    jobs = cursor.fetchall()
-    conn.close()
-    return jobs
-
-def mark_as_notified(title, company):
-    conn = get_connection()
-    conn.execute(
-        'UPDATE jobs SET notified = 1 WHERE title = ? AND company = ?',
-        (title, company)
-    )
-    conn.commit()
-    conn.close()
 
 def notify():
-    jobs = get_top_jobs()
+    jobs = get_top_jobs_for_notification()
 
     if not jobs:
         print("No hay ofertas nuevas para notificar.")
@@ -53,20 +31,21 @@ def notify():
     header = f"🎯 <b>Job Hunter AI — Top ofertas del día</b>\n{len(jobs)} ofertas recomendadas\n"
     send_message(header)
 
-    for title, company, url, score, justification in jobs:
+    for job in jobs:
         message = (
-            f"⭐ <b>Score: {score}/100</b>\n"
-            f"📌 <b>{title}</b>\n"
-            f"🏢 {company}\n"
-            f"💡 {justification}\n"
-            f"🔗 <a href='{url}'>Ver oferta</a>"
+            f"⭐ <b>Score: {job['score_claude']}/100</b>\n"
+            f"📌 <b>{job['title']}</b>\n"
+            f"🏢 {job.get('company')}\n"
+            f"💡 {job.get('score_claude_justification')}\n"
+            f"🔗 <a href='{job.get('url')}'>Ver oferta</a>"
         )
         sent = send_message(message)
         if sent:
-            mark_as_notified(title, company)
-            print(f"✓ Notificado: {title} - {company}")
+            mark_as_notified(job['id'])
+            print(f"✓ Notificado: {job['title']} - {job.get('company')}")
         else:
-            print(f"✗ Error enviando: {title} - {company}")
+            print(f"✗ Error enviando: {job['title']}")
+
 
 if __name__ == "__main__":
     notify()

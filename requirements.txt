@@ -3,3 +3,4 @@ python-dotenv
 anthropic
 sentence-transformers
 langgraph
+google-cloud-firestore

@@ -2,7 +2,7 @@ import requests
 import os
 from dotenv import load_dotenv
 from datetime import datetime
-from database import init_db, job_exists, save_job
+from database import job_exists, save_job
 
 load_dotenv()
 
@@ -49,7 +49,6 @@ def parse_job(raw):
     }
 
 def collect():
-    init_db()
     total_new = 0
 
     for country in COUNTRIES:

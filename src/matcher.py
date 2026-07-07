@@ -1,10 +1,8 @@
 import os
 import json
-import pickle
-import numpy as np
 from anthropic import Anthropic
 from dotenv import load_dotenv
-from database import get_connection
+from database import get_top_jobs_by_rag, update_claude_score
 
 load_dotenv()
 
@@ -50,19 +48,18 @@ Criterios de scoring:
 30-49:  Encaje bajo. Falta nivel jerárquico o sector no adecuado.
 0-29:   No encaja. Consultora, rol operativo, o sector irrelevante.
 
-Regla crítica: Si es consultora clara (Accenture, Deloitte, PwC, Capgemini, 
-McKinsey, KPMG, EY, Gfi, CGI y similares) el score máximo es 25.
-Si hay duda sobre si el rol es interno o de consultoría, score normal 
+Regla crítica: Si es consultora clara el score máximo es 25.
+Si hay duda sobre si el rol es interno o de consultoría, score normal
 pero añade advertencia en el campo advertencias."""
 
 
 def evaluate_job_with_claude(job):
     job_text = f"""
-Título: {job['title']}
-Empresa: {job['company']}
-Ubicación: {job['location']}
-Descripción: {job['description'] or 'No disponible'}
-Salario: {job['salary_min']} - {job['salary_max']}
+Título: {job.get('title')}
+Empresa: {job.get('company')}
+Ubicación: {job.get('location')}
+Descripción: {job.get('description') or 'No disponible'}
+Salario: {job.get('salary_min')} - {job.get('salary_max')}
 """
     response = client.messages.create(
         model="claude-sonnet-4-6",
@@ -80,71 +77,27 @@ Salario: {job['salary_min']} - {job['salary_max']}
     return json.loads(raw)
 
 
-def save_claude_score(job_id, score, justification):
-    conn = get_connection()
-    conn.execute(
-        'UPDATE jobs SET score_claude = ?, score_claude_justification = ? WHERE id = ?',
-        (score, justification, job_id)
-    )
-    conn.commit()
-    conn.close()
-
-
 def run_matcher(top_n=20):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute('''
-        SELECT id, title, company, location, description, salary_min, salary_max, score, url
-        FROM jobs
-        WHERE score IS NOT NULL
-        AND score_claude IS NULL
-        ORDER BY score DESC
-        LIMIT ?
-    ''', (top_n,))
-    columns = ['id', 'title', 'company', 'location', 'description',
-               'salary_min', 'salary_max', 'rag_score', 'url']
-    jobs = [dict(zip(columns, row)) for row in cursor.fetchall()]
-    conn.close()
+    jobs = get_top_jobs_by_rag(limit=top_n)
 
     if not jobs:
-        print("No hay ofertas nuevas para evaluar. Todas ya tienen score de Claude.")
-    else:
-        print(f"Evaluando {len(jobs)} ofertas nuevas con Claude...\n")
-        for i, job in enumerate(jobs):
-            print(f"[{i+1}/{len(jobs)}] {job['title']} - {job['company']}")
-            try:
-                evaluation = evaluate_job_with_claude(job)
-                score = evaluation['score']
-                justification = evaluation['recomendacion']
-                save_claude_score(job['id'], score, justification)
-                print(f"  Score: {score} | {justification}")
-            except Exception as e:
-                print(f"  Error evaluando: {e}")
+        print("No hay ofertas nuevas para evaluar por Claude.")
+        return
 
-    conn2 = get_connection()
-    cursor2 = conn2.cursor()
-    cursor2.execute('''
-        SELECT title, company, url, score, score_claude, score_claude_justification
-        FROM jobs
-        WHERE score_claude IS NOT NULL
-        ORDER BY score_claude DESC
-        LIMIT 10
-    ''')
-    results = cursor2.fetchall()
-    conn2.close()
+    print(f"Evaluando {len(jobs)} ofertas con Claude...\n")
 
-    print("\n" + "="*60)
-    print("TOP OFERTAS RECOMENDADAS POR CLAUDE")
-    print("="*60)
+    for i, job in enumerate(jobs):
+        print(f"[{i+1}/{len(jobs)}] {job.get('title')} - {job.get('company')}")
+        try:
+            evaluation = evaluate_job_with_claude(job)
+            score = evaluation['score']
+            justification = evaluation['recomendacion']
+            update_claude_score(job['id'], score, justification)
+            print(f"  Score: {score} | {justification}")
+        except Exception as e:
+            print(f"  Error: {e}")
 
-    for title, company, url, rag_score, claude_score, justification in results:
-        if claude_score >= 50:
-            print(f"\n{'='*40}")
-            print(f"Score Claude: {claude_score}/100 | RAG: {rag_score:.3f}")
-            print(f"Rol: {title}")
-            print(f"Empresa: {company}")
-            print(f"Recomendación: {justification}")
-            print(f"URL: {url}")
+    print("\nEvaluación completada.")
 
 
 if __name__ == "__main__":
