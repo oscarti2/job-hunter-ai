@@ -17,7 +17,7 @@ KEYWORDS = [
     "VP Data"
 ]
 
-COUNTRIES = ["es", "gb", "de", "nl"]
+COUNTRIES = ["es", "gb"]
 
 def fetch_jobs(keyword, country, page=1, results_per_page=20):
     url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
