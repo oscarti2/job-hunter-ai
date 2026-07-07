@@ -1,0 +1,12 @@
+.env
+.git
+__pycache__
+*.pyc
+data/
+*.db
+*.npy
+Claves.docx
+check_firestore.py
+get_chat_id.py
+inspect_embedding.py
+add_columns.py

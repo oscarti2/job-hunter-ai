@@ -4,3 +4,4 @@ anthropic
 sentence-transformers
 langgraph
 google-cloud-firestore
+google-cloud-aiplatform

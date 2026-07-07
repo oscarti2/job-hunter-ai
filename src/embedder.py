@@ -1,6 +1,7 @@
-import numpy as np
 import pickle
-from sentence_transformers import SentenceTransformer
+import numpy as np
+from vertexai.language_models import TextEmbeddingModel
+import vertexai
 from database import (
     get_jobs_without_embedding,
     update_embedding,
@@ -8,7 +9,8 @@ from database import (
     update_score
 )
 
-model = SentenceTransformer('all-MiniLM-L6-v2')
+vertexai.init(project="job-hunter-ai-oscar", location="europe-west1")
+model = TextEmbeddingModel.from_pretrained("text-embedding-004")
 
 CV_TEXT = """
 CDAO con más de 20 años de experiencia liderando transformación de datos e IA
@@ -30,11 +32,16 @@ Busco: Director/Head of Data & AI en empresas grandes y técnicas
 con alcance internacional. No roles operativos ni de analista.
 """
 
+def generate_embedding(text):
+    embeddings = model.get_embeddings([text])
+    return embeddings[0].values
+
 def generate_cv_embedding():
-    embedding = model.encode(CV_TEXT)
-    np.save("cv_embedding.npy", embedding)
-    print(f"CV embedding generado. Dimensiones: {embedding.shape}")
-    return embedding
+    embedding = generate_embedding(CV_TEXT)
+    embedding_array = np.array(embedding)
+    np.save("cv_embedding.npy", embedding_array)
+    print(f"CV embedding generado. Dimensiones: {embedding_array.shape}")
+    return embedding_array
 
 def generate_job_embeddings():
     jobs = get_jobs_without_embedding()
@@ -42,9 +49,10 @@ def generate_job_embeddings():
 
     for job in jobs:
         text = f"{job['title']} {job.get('company', '')} {job.get('description', '')}"
-        embedding = model.encode(text)
-        embedding_blob = pickle.dumps(embedding)
+        embedding = generate_embedding(text)
+        embedding_blob = pickle.dumps(np.array(embedding))
         update_embedding(job["id"], embedding_blob)
+        print(f"  ✓ {job['title']}")
 
 def compute_similarity(cv_embedding, embedding_blob):
     job_embedding = pickle.loads(embedding_blob)
